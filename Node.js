@@ -1,90 +1,84 @@
+
 const { chromium } = require('playwright');
 const https = require('https');
 const fs = require('fs');
 const FormData = require('form-data');
 
-// ================================
-// TELEGRAM CONFIGURATION
-// ================================
-
-const TELEGRAM_BOT_TOKEN = '8711596639:AAG-DlcuHqsfkCTTzzNumBqjtTBPWMEbQ1Y';
+// ===== Telegram Settings =====
+const TELEGRAM_BOT_TOKEN = '8711596639:AAEaP81jlm-ZUWgfU38bSof5vmw6D0WgZlc ';
 const TELEGRAM_CHAT_ID = '8295417969';
 
-// ================================
-// GOETHE WEBSITE
-// ================================
-
+// ===== Goethe Website =====
 const TARGET_URL =
   'https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm';
 
-const SCREENSHOT = 'goethe-page.png';
-
-// ================================
-// SEND TELEGRAM TEXT
-// ================================
-
-function sendTelegramText(text) {
+// Send Telegram Text
+function sendText(text) {
   return new Promise((resolve, reject) => {
-    const data = new URLSearchParams({
-      chat_id: TELEGRAM_CHAT_ID,
-      text
-    }).toString();
+    const url =
+      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage` +
+      `?chat_id=${TELEGRAM_CHAT_ID}&text=${encodeURIComponent(text)}`;
 
-    const req = https.request({
-      hostname: 'api.telegram.org',
-      path: `/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Content-Length': Buffer.byteLength(data)
-      }
-    }, res => {
-      let body = '';
+    https.get(url, (res) => {
+      let data = '';
 
-      res.on('data', chunk => body += chunk);
+      res.on('data', chunk => data += chunk);
 
       res.on('end', () => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(body);
-        } else {
-          reject(new Error(body));
+        console.log('Text response:', data);
+
+        try {
+          const result = JSON.parse(data);
+
+          if (!result.ok) {
+            reject(new Error(result.description));
+          } else {
+            resolve(result);
+          }
+        } catch (err) {
+          reject(err);
         }
       });
-    });
-
-    req.on('error', reject);
-    req.write(data);
-    req.end();
+    }).on('error', reject);
   });
 }
 
-// ================================
-// SEND TELEGRAM PHOTO
-// ================================
-
-function sendTelegramPhoto(file, caption) {
+// Send Telegram Screenshot
+function sendPhoto(filePath, caption) {
   return new Promise((resolve, reject) => {
+    if (!fs.existsSync(filePath)) {
+      return reject(new Error('Screenshot file not found'));
+    }
+
     const form = new FormData();
 
     form.append('chat_id', TELEGRAM_CHAT_ID);
-    form.append('caption', caption);
-    form.append('photo', fs.createReadStream(file));
+    form.append('caption', caption.substring(0, 1024));
+    form.append('photo', fs.createReadStream(filePath));
 
     const req = https.request({
       hostname: 'api.telegram.org',
       path: `/bot${TELEGRAM_BOT_TOKEN}/sendPhoto`,
       method: 'POST',
       headers: form.getHeaders()
-    }, res => {
-      let body = '';
+    }, (res) => {
+      let data = '';
 
-      res.on('data', chunk => body += chunk);
+      res.on('data', chunk => data += chunk);
 
       res.on('end', () => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(body);
-        } else {
-          reject(new Error(body));
+        console.log('Photo response:', data);
+
+        try {
+          const result = JSON.parse(data);
+
+          if (!result.ok) {
+            reject(new Error(result.description));
+          } else {
+            resolve(result);
+          }
+        } catch (err) {
+          reject(err);
         }
       });
     });
@@ -94,160 +88,101 @@ function sendTelegramPhoto(file, caption) {
   });
 }
 
-// ================================
-// MAIN FUNCTION
-// ================================
-
+// Main Function
 (async () => {
-  let browser;
+  const browser = await chromium.launch({
+    headless: true
+  });
+
+  const page = await browser.newPage({
+    viewport: {
+      width: 1280,
+      height: 900
+    }
+  });
 
   try {
+    console.log('پاڼه خلاصوم...');
 
-    // Check Telegram configuration
-    if (
-      TELEGRAM_BOT_TOKEN === 'YOUR_BOT_TOKEN_HERE' ||
-      TELEGRAM_CHAT_ID === 'YOUR_CHAT_ID_HERE' ||
-      !TELEGRAM_BOT_TOKEN ||
-      !TELEGRAM_CHAT_ID
-    ) {
-      throw new Error('Telegram Token او Chat ID داخل کړئ.');
-    }
-
-    // Launch browser
-    browser = await chromium.launch({
-      headless: true
-    });
-
-    const context = await browser.newContext({
-      viewport: {
-        width: 1280,
-        height: 900
-      }
-    });
-
-    const page = await context.newPage();
-
-    console.log('Goethe website opening...');
-
-    // Open Goethe website
-    const response = await page.goto(TARGET_URL, {
+    await page.goto(TARGET_URL, {
       waitUntil: 'domcontentloaded',
       timeout: 60000
     });
 
-    const status = response?.status();
+    await page.waitForTimeout(4000);
 
-    console.log('HTTP Status:', status);
+    const screenshotPath = 'goethe.png';
 
-    await page.waitForTimeout(3000);
-
-    // Take screenshot
+    // لومړنی Screenshot
     await page.screenshot({
-      path: SCREENSHOT,
-      fullPage: true
+      path: screenshotPath,
+      fullPage: false
     });
 
-    // Check 403 error
-    if (status === 403) {
+    let clicked = false;
+    let finalUrl = page.url();
 
-      await sendTelegramText(
-        '⛔ Goethe website returned 403 Forbidden.\n' +
-        'GitHub Actions access may be blocked.\n' +
-        'No booking was made.'
-      );
+    const possibleButtons = [
+      'text=Book',
+      'text=Register',
+      'text=Buchen',
+      'text=Book now',
+      'text=Register now',
+      'a:has-text("Book")',
+      'button:has-text("Book")',
+      'a:has-text("Register")',
+      'button:has-text("Register")'
+    ];
 
-      await sendTelegramPhoto(
-        SCREENSHOT,
-        'Goethe 403 Forbidden'
-      );
+    for (const selector of possibleButtons) {
+      try {
+        const el = page.locator(selector).first();
 
-      return;
+        if (await el.count() > 0 && await el.isVisible()) {
+          await el.click({ timeout: 3000 });
+
+          await page.waitForTimeout(5000);
+
+          finalUrl = page.url();
+          clicked = true;
+
+          await page.screenshot({
+            path: screenshotPath,
+            fullPage: false
+          });
+
+          break;
+        }
+      } catch (err) {
+        console.log('Selector skipped:', selector);
+      }
     }
 
-    // Check website response
-    if (!response || !response.ok()) {
-      throw new Error(`Website returned HTTP ${status}`);
-    }
+    // Telegram Message
+    const msg = clicked
+      ? `✅ Book کلیک شو!\n\nلینک:\n${finalUrl}`
+      : `ℹ️ Book بټن ونه موندل شو\n\nاوسنی لینک:\n${finalUrl}`;
 
-    // Find official booking links
-    const links = await page.locator('a').evaluateAll(anchors =>
-      anchors.map(a => ({
-        text: (a.innerText || '').trim(),
-        href: a.href
-      })).filter(a =>
-        /book|register|buchen|exam|appointment/i.test(a.text) &&
-        a.href.startsWith('http')
-      )
+    await sendText(msg);
+
+    // Telegram Screenshot
+    await sendPhoto(
+      screenshotPath,
+      clicked ? 'وروسته له Book کلیک' : 'اوسنی حالت'
     );
 
-    console.log('Possible booking links:', links);
+    console.log('بریا! پیغام او عکس واستول شول.');
 
-    // No booking link found
-    if (links.length === 0) {
-
-      await sendTelegramText(
-        'ℹ️ No booking link found.\n' +
-        'Please check the website manually:\n' +
-        page.url()
-      );
-
-    } else {
-
-      // Open first booking link
-      const bookingLink = links[0].href;
-
-      await page.goto(bookingLink, {
-        waitUntil: 'domcontentloaded',
-        timeout: 60000
-      });
-
-      await page.waitForTimeout(3000);
-
-      // Screenshot booking page
-      await page.screenshot({
-        path: SCREENSHOT,
-        fullPage: true
-      });
-
-      // Send booking link to Telegram
-      await sendTelegramText(
-        '🔔 Goethe booking link found!\n\n' +
-        'Booking page:\n' +
-        page.url() +
-        '\n\nPlease complete and confirm the booking manually.'
-      );
-    }
-
-    // Send screenshot
-    await sendTelegramPhoto(
-      SCREENSHOT,
-      'Goethe booking page status'
-    );
-
-    console.log('Finished.');
-
-  } catch (error) {
-
-    console.error(error);
+  } catch (err) {
+    console.error(err);
 
     try {
-      await sendTelegramText(
-        '❌ Goethe bot error:\n' +
-        error.message
-      );
+      await sendText(`❌ خطا: ${err.message}`);
     } catch (telegramError) {
-      console.error(
-        'Telegram error:',
-        telegramError.message
-      );
+      console.error('Telegram error:', telegramError);
     }
 
   } finally {
-
-    if (browser) {
-      await browser.close();
-    }
-
+    await browser.close();
   }
-
-})(); 
+})();
