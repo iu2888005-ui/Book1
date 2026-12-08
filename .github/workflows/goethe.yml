@@ -1,28 +1,29 @@
-name: Goethe Booking Checker
+name: Goethe Bot Checker
 
 on:
-  workflow_dispatch:
   schedule:
-    - cron: '*/15 * * * *'
+    # د بېلګې په توګه: هره ورځ د UTC وخت په 08:00 بجو پرمخ ځي (د افغانستان وخت ته نږدې)
+    - cron: '0 8 * * *'
+  workflow_dispatch:  # د لاسي پیل کولو اجازه ورکوي
 
 jobs:
-  check-booking:
+  run-script:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          node-version: '20'
-
+          python-version: '3.12'
+          
       - name: Install dependencies
         run: |
-          npm init -y
-          npm install playwright form-data
-          npx playwright install --with-deps chromium
-
-      - name: Run Goethe checker
-        run: node Node.js 
+          pip install -r requirements.txt
+          playwright install --with-deps chromium  # مهم: د Playwright براوزر نصب کړئ
+          
+      - name: Run script
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: python your_script.py 
