@@ -1,306 +1,85 @@
-import asyncio
 import re
 import requests
+from playwright.sync_api import sync_playwright
 
-from playwright.async_api import async_playwright
-
-# =====================================
-# TELEGRAM SETTINGS
-# =====================================
-
+# ====== دلته خپل معلومات ولیکئ ======
 BOT_TOKEN = "8711596639:AAG-DlcuHqsfkCTTzzNumBqjtTBPWMEbQ1Y"
 CHAT_ID = "8295417969"
+# د کلکتې د A1 امتحان رسمي پاڼه (Goethe-Institut Kolkata) دلته پیسټ کړئ
+EXAM_PAGE_URL = "https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm?examId=5E5DCF8E82DAFFD7DCDD02C32A9D0B0E7AD48D7BBF91AFE10AFC0EF8D092C9FCD8C9BBC5D9147D47D4E8FD830ED64E80EFF38F9757D104C8F12CD21398D2CEED"
+# ====================================
 
-# =====================================
-# GOETHE KOLKATA A1 PAGE
-# =====================================
-
-EXAM_URL = (
-    "https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm"
-    "?examId=5E5DCF8E82DAFFD7DCDD02C32A9D0B0E7AD48D7BBF91AFE10AFC0EF8D092C9FCD8C9BBC5D9147D47D4E8FD830ED64E80EFF38F9757D104C8F12CD21398D2CEED"
-)
+BUTTON_REGEX = re.compile(r"book now|book|register|anmeldung|registration open", re.I)
 
 
-# =====================================
-# TELEGRAM FUNCTION
-# =====================================
-
-def send_telegram(message, url=None):
-
-    api = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-
-    data = {
-        "chat_id": CHAT_ID,
-        "text": message
-    }
-
-    if url and url.startswith("https://"):
-        data["reply_markup"] = {
-            "inline_keyboard": [[
-                {
-                    "text": "OPEN BOOKING PAGE",
-                    "url": url
-                }
-            ]]
-        }
-
-    response = requests.post(
-        api,
-        json=data,
-        timeout=30
+def send_telegram(text):
+    r = requests.post(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+        data={"chat_id": CHAT_ID, "text": text, "disable_web_page_preview": False},
+        timeout=30,
     )
+    print("Telegram:", r.status_code, r.text[:200])
 
-    response.raise_for_status()
 
-
-# =====================================
-# MAIN BOT
-# =====================================
-
-async def main():
-
-    async with async_playwright() as p:
-
-        browser = await p.chromium.launch(
-            headless=True
-        )
-
-        context = await browser.new_context(
-            viewport={
-                "width": 1366,
-                "height": 900
-            },
-            locale="en-IN"
-        )
-
-        page = await context.new_page()
+def main():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context()
+        page = context.new_page()
 
         try:
+            page.goto(EXAM_PAGE_URL, wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_timeout(4000)
+        except Exception as e:
+            print("Website error, will retry next run:", e)
+            browser.close()
+            return
 
-            print("Opening Goethe Kolkata A1 page...")
+        # لومړی د A1 برخه/کرښه پیدا کړه، بیا د هغې د بوک بټن
+        candidates = page.locator("a, button").filter(has_text=BUTTON_REGEX)
+        count = candidates.count()
+        print("Found possible booking buttons:", count)
 
-            await page.goto(
-                EXAM_URL,
-                wait_until="domcontentloaded",
-                timeout=60000
-            )
-
-            await page.wait_for_timeout(8000)
-
-            print("Page loaded:", page.url)
-
-            # Accept cookies if a visible consent button exists
-            cookie_patterns = [
-                "Accept all",
-                "Accept",
-                "Allow all",
-                "Agree"
-            ]
-
-            for text in cookie_patterns:
-
-                try:
-                    cookie = page.get_by_role(
-                        "button",
-                        name=re.compile(
-                            re.escape(text),
-                            re.I
-                        )
-                    ).first
-
-                    if await cookie.is_visible(timeout=1500):
-                        await cookie.click(timeout=3000)
-                        await page.wait_for_timeout(1500)
-                        break
-
-                except Exception:
-                    pass
-
-            print("Searching for BOOK button...")
-
-            # =====================================
-            # FIND BOOK BUTTON
-            # =====================================
-
-            selectors = [
-                "a",
-                "button",
-                "[role='button']",
-                "input[type='button']",
-                "input[type='submit']",
-                "[onclick]"
-            ]
-
-            clicked = False
-            booking_page = page
-
-            for selector in selectors:
-
-                elements = page.locator(selector)
-
-                count = await elements.count()
-
-                print(selector, ":", count)
-
-                for i in range(count):
-
-                    element = elements.nth(i)
-
-                    try:
-
-                        if not await element.is_visible():
-                            continue
-
-                        text = ""
-
-                        try:
-                            text = await element.inner_text()
-                        except Exception:
-                            pass
-
-                        if not text:
-                            text = await element.get_attribute("value") or ""
-
-                        if not text:
-                            text = await element.get_attribute("aria-label") or ""
-
-                        if not re.search(
-                            r"\bBOOK\b",
-                            text,
-                            re.I
-                        ):
-                            continue
-
-                        print("BOOK FOUND:", text)
-
-                        await element.scroll_into_view_if_needed()
-
-                        # Check whether it opens a popup
-                        try:
-
-                            async with page.expect_popup(
-                                timeout=5000
-                            ) as popup_info:
-
-                                await element.click(
-                                    timeout=15000
-                                )
-
-                            booking_page = await popup_info.value
-
-                        except Exception:
-
-                            # Same-tab navigation or JavaScript action
-                            try:
-                                await element.click(
-                                    timeout=10000
-                                )
-                            except Exception:
-                                await element.evaluate(
-                                    "(el) => el.click()"
-                                )
-
-                            booking_page = page
-
-                        clicked = True
-                        break
-
-                    except Exception as error:
-
-                        print("Element error:", error)
-
-                if clicked:
-                    break
-
-            # =====================================
-            # BOOK BUTTON NOT FOUND
-            # =====================================
-
-            if not clicked:
-
-                print("BOOK button not found.")
-
-                await page.screenshot(
-                    path="goethe-debug.png",
-                    full_page=True
-                )
-
-                send_telegram(
-                    "GOETHE KOLKATA A1\n\n"
-                    "BOOK button was not identified.\n"
-                    "The page screenshot is saved in GitHub Actions."
-                    ,
-                    EXAM_URL
-                )
-
-                return
-
-            # =====================================
-            # WAIT FOR BOOKING PAGE
-            # =====================================
-
-            print("BOOK clicked successfully.")
-
-            await page.wait_for_timeout(7000)
-
+        target = None
+        for i in range(count):
+            el = candidates.nth(i)
             try:
-
-                await booking_page.wait_for_load_state(
-                    "domcontentloaded",
-                    timeout=15000
-                )
-
+                if not el.is_visible():
+                    continue
+                # بټن باید فعال وي (disabled نه وي)
+                if el.get_attribute("disabled") is not None:
+                    continue
+                # د A1 سره تړاو: په نژدې کانتینر کې A1 شتون ولري
+                container_text = el.locator(
+                    "xpath=ancestor::*[self::tr or self::li or self::article or self::section or self::div][1]"
+                ).inner_text()
+                if re.search(r"\bA\s?1\b", container_text, re.I):
+                    target = el
+                    break
             except Exception:
-                pass
+                continue
 
-            final_url = booking_page.url
+        if target is None:
+            print("No available A1 booking button right now.")
+            browser.close()
+            return
 
-            print("FINAL URL:", final_url)
+        pages_before = len(context.pages)
+        target.click()  # یوازې کلیک - هیڅ فورمه نه ډکوي او نه سبمیټ کوي
+        page.wait_for_timeout(6000)
 
-            # =====================================
-            # TELEGRAM NOTIFICATION
-            # =====================================
+        # که نوې ټب خلاص شو، هغه واخله
+        final_page = context.pages[-1] if len(context.pages) > pages_before else page
+        final_url = final_page.url
 
-            if final_url.startswith("https://"):
+        msg = (
+            "🚨 GOETHE A1 KOLKATA - BOOK BUTTON CLICKED!\n\n"
+            f"Final link after clicking Book:\n{final_url}\n\n"
+            "ژر دا لینک خلاص کړئ او ثبت نام پوره کړئ."
+        )
+        send_telegram(msg)
+        browser.close()
 
-                send_telegram(
-                    "GOETHE A1 KOLKATA\n\n"
-                    "BOOK BUTTON CLICKED!\n\n"
-                    "The next booking page has been detected.\n"
-                    "Open the link to continue your registration.",
-                    final_url
-                )
-
-                print("Telegram message sent.")
-
-            else:
-
-                send_telegram(
-                    "BOOK was clicked, but no valid HTTPS "
-                    "booking URL was detected.",
-                    EXAM_URL
-                )
-
-        except Exception as error:
-
-            print("BOT ERROR:", error)
-
-            send_telegram(
-                "GOETHE BOT ERROR:\n" + str(error),
-                EXAM_URL
-            )
-
-            raise
-
-        finally:
-
-            await browser.close()
-
-
-# =====================================
-# START
-# =====================================
 
 if __name__ == "__main__":
-
-    asyncio.run(main()) 
+    main() 
