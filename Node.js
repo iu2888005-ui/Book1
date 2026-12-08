@@ -5,7 +5,7 @@ const FormData = require('form-data');
 
 // ====================== ستاسو معلومات ======================
 const TELEGRAM_BOT_TOKEN = '8737718436:AAFGotBb9gQEUPSnutWKTKwODA93oLrbvv0';
-const TELEGRAM_CHAT_ID = '8295417969';
+const TELEGRAM_CHAT_ID = '8737718436';
 // ==========================================================
 
 const TARGET_URL = 'https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm';
