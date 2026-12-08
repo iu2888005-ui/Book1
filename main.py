@@ -1,32 +1,33 @@
 import asyncio
-import os
 import re
 import requests
 
-from playwright.async_api import async_playwright, TimeoutError
+from playwright.async_api import (
+    async_playwright,
+    TimeoutError as PlaywrightTimeoutError
+)
 
-# =====================================
+# =================================
 # TELEGRAM SETTINGS
-# =====================================
+# =================================
 
 BOT_TOKEN = "8711596639:AAG-DlcuHqsfkCTTzzNumBqjtTBPWMEbQ1Y"
 CHAT_ID = "8295417969"
 
-# =====================================
-# GOETHE KOLKATA A1 EXAM
-# =====================================
+# =================================
+# GOETHE KOLKATA A1 EXAM PAGE
+# =================================
 
 EXAM_URL = (
     "https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm"
     "?examId=5E5DCF8E82DAFFD7DCDD02C32A9D0B0E7AD48D7BBF91AFE10AFC0EF8D092C9FCD8C9BBC5D9147D47D4E8FD830ED64E80EFF38F9757D104C8F12CD21398D2CEED"
 )
 
+# =================================
+# TELEGRAM MESSAGE
+# =================================
 
-def telegram(message, url=None):
-
-    if "YOUR_NEW_BOT_TOKEN" in BOT_TOKEN:
-        print("Telegram token not configured.")
-        return
+def send_telegram(message, url=None):
 
     api = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
@@ -35,88 +36,44 @@ def telegram(message, url=None):
         "text": message
     }
 
-    if url:
+    if url and url.startswith("https://"):
         data["reply_markup"] = {
             "inline_keyboard": [[
                 {
-                    "text": "OPEN BOOKING PAGE",
+                    "text": "OPEN GOETHE BOOKING",
                     "url": url
                 }
             ]]
         }
 
-    try:
-        r = requests.post(api, json=data, timeout=30)
-        r.raise_for_status()
-        print("Telegram notification sent.")
-
-    except Exception as e:
-        print("Telegram error:", e)
-
-
-async def click_book(page):
-
-    buttons = page.get_by_text(
-        re.compile(r"^\s*BOOK\s*$", re.I)
+    response = requests.post(
+        api,
+        json=data,
+        timeout=30
     )
 
-    count = await buttons.count()
+    response.raise_for_status()
 
-    for i in range(count):
 
-        item = buttons.nth(i)
-
-        try:
-            if await item.is_visible():
-                await item.click(timeout=15000)
-                print("BOOK clicked.")
-                return True
-
-        except Exception:
-            continue
-
-    return False
-
+# =================================
+# MAIN BOT
+# =================================
 
 async def main():
 
     async with async_playwright() as p:
 
-        # Microsoft Edge paths
-        edge_paths = [
-            os.path.expandvars(
-                r"%PROGRAMFILES(X86)%\Microsoft\Edge\Application\msedge.exe"
-            ),
-            os.path.expandvars(
-                r"%PROGRAMFILES%\Microsoft\Edge\Application\msedge.exe"
-            ),
-            os.path.expandvars(
-                r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe"
-            )
-        ]
-
-        edge = next(
-            (path for path in edge_paths if os.path.exists(path)),
-            None
+        browser = await p.chromium.launch(
+            headless=True
         )
 
-        if not edge:
-            print("Microsoft Edge not found.")
-            return
+        context = await browser.new_context()
 
-        # Persistent browser profile
-        context = await p.chromium.launch_persistent_context(
-            user_data_dir="./goethe_browser_profile",
-            executable_path=edge,
-            headless=False,
-            viewport={"width": 1280, "height": 900}
-        )
-
-        page = context.pages[0] if context.pages else await context.new_page()
+        page = await context.new_page()
 
         try:
 
-            print("Opening Goethe Kolkata A1...")
+            print("Opening Goethe India A1 Kolkata...")
 
             await page.goto(
                 EXAM_URL,
@@ -124,71 +81,124 @@ async def main():
                 timeout=60000
             )
 
-            await page.wait_for_timeout(4000)
+            await page.wait_for_timeout(7000)
 
-            print("Exam page:", page.url)
+            print("Searching for BOOK button...")
 
-            # Click BOOK
-            clicked = await click_book(page)
+            # Find exact BOOK text on clickable elements
+            buttons = page.locator(
+                "a, button, [role='button']"
+            ).filter(
+                has_text=re.compile(r"^\s*BOOK\s*$", re.I)
+            )
+
+            clicked = False
+            booking_url = None
+
+            for i in range(await buttons.count()):
+
+                button = buttons.nth(i)
+
+                if not await button.is_visible():
+                    continue
+
+                # Save direct link if available
+                booking_url = await button.get_attribute("href")
+
+                print("BOOK button found.")
+
+                try:
+
+                    async with page.expect_popup(
+                        timeout=10000
+                    ) as popup_info:
+
+                        await button.click(timeout=20000)
+
+                    booking_page = await popup_info.value
+
+                except PlaywrightTimeoutError:
+
+                    # Same-tab navigation or no popup
+                    booking_page = page
+
+                clicked = True
+
+                try:
+                    await booking_page.wait_for_load_state(
+                        "domcontentloaded",
+                        timeout=15000
+                    )
+                except PlaywrightTimeoutError:
+                    pass
+
+                await booking_page.wait_for_timeout(5000)
+
+                # Final URL after clicking
+                final_url = booking_page.url
+
+                if final_url.startswith("https://"):
+                    booking_url = final_url
+
+                break
+
+            # =================================
+            # NO BOOK BUTTON
+            # =================================
 
             if not clicked:
+
                 print("BOOK button not found.")
-                telegram(
-                    "Goethe A1 Kolkata page opened. "
-                    "BOOK button was not found.",
+
+                send_telegram(
+                    "GOETHE A1 KOLKATA\n\n"
+                    "BOOK button was not found.\n"
+                    "Please check the exam page.",
                     page.url
                 )
 
+                return
+
+            # =================================
+            # SEND BOOKING LINK
+            # =================================
+
+            if booking_url and booking_url.startswith("https://"):
+
+                print("Booking link:", booking_url)
+
+                send_telegram(
+                    "GOETHE A1 KOLKATA\n\n"
+                    "BOOK button clicked successfully!\n\n"
+                    "Here is the next booking page.\n"
+                    "Open it and complete your login and registration.",
+                    booking_url
+                )
+
+                print("Telegram notification sent.")
+
             else:
-                print("Booking page opened.")
-                await page.wait_for_timeout(5000)
 
-            # Allow manual login
-            telegram(
-                "Goethe booking page opened. "
-                "Login to your My Goethe account in Edge.",
-                page.url
+                send_telegram(
+                    "BOOK was clicked, but the final URL "
+                    "could not be identified.",
+                    EXAM_URL
+                )
+
+        except Exception as error:
+
+            print("ERROR:", error)
+
+            send_telegram(
+                "GOETHE BOT ERROR:\n" + str(error),
+                EXAM_URL
             )
 
-            print("\n================================")
-            print("LOGIN TO YOUR MY GOETHE ACCOUNT")
-            print("Fill in your details yourself.")
-            print("Do not share your password.")
-            print("================================\n")
-
-            input(
-                "After login and opening the registration form, "
-                "press ENTER here..."
-            )
-
-            print("Current booking page:", page.url)
-
-            telegram(
-                "My Goethe login / booking page is open.",
-                page.url
-            )
-
-            print("\nComplete your registration form in Edge.")
-            input(
-                "After reviewing your details, "
-                "press ENTER to send the current page link to Telegram..."
-            )
-
-            telegram(
-                "Your current Goethe booking page:",
-                page.url
-            )
-
-            print("Browser will remain open.")
-            input("Press ENTER when you want to close the browser...")
-
-        except Exception as e:
-
-            print("ERROR:", str(e))
-            telegram("Goethe bot error: " + str(e))
+            raise
 
         finally:
-            await context.close()
+
+            await browser.close()
 
 
 if __name__ == "__main__":
