@@ -5,24 +5,14 @@ import requests
 from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
 
 
-# ==================================
 # خپل نوي Telegram معلومات دلته ولیکه
-# ==================================
-
 BOT_TOKEN = "8711596639:AAG-DlcuHqsfkCTTzzNumBqjtTBPWMEbQ1Y"
 CHAT_ID = "8295417969"
 
-
-# د Goethe رسمي A1 پاڼه
 START_URL = "https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm"
 
 
-# ==================================
-# Telegram ته د لینک لېږلو برخه
-# ==================================
-
 def send_telegram(message, url=None):
-
     api = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
     data = {
@@ -33,88 +23,92 @@ def send_telegram(message, url=None):
     if url:
         data["reply_markup"] = {
             "inline_keyboard": [[
-                {
-                    "text": "CONTINUE",
-                    "url": url
-                }
+                {"text": "CONTINUE", "url": url}
             ]]
         }
 
-    response = requests.post(
-        api,
-        json=data,
-        timeout=30
-    )
-
-    print("Telegram response:", response.text)
-
+    response = requests.post(api, json=data, timeout=30)
+    print("Telegram:", response.text)
     response.raise_for_status()
 
 
-# ==================================
-# د Book او Register تڼۍ پیدا کول
-# ==================================
+async def choose_kolkata(page):
+    # لومړی د dropdown انتخابونه ګوري
+    selects = page.locator("select")
 
-async def find_booking_button(page):
-
-    elements = page.locator(
-        "a, button, [role='button']"
-    )
-
-    count = await elements.count()
-
-    keywords = [
-        "book now",
-        "book",
-        "register",
-        "registration",
-        "booking",
-        "anmelden"
-    ]
-
-    for i in range(count):
-
-        element = elements.nth(i)
+    for i in range(await selects.count()):
+        select = selects.nth(i)
 
         try:
-            if not await element.is_visible():
-                continue
+            options = await select.locator("option").all_text_contents()
 
-            text = (await element.inner_text()).strip().lower()
-
-            if not text:
-                continue
-
-            if any(word in text for word in keywords):
-                if await element.is_enabled():
-                    print("Button found:", text)
-                    return element
+            for option in options:
+                if "kolkata" in option.lower():
+                    await select.select_option(label=option.strip())
+                    print("Kolkata selected")
+                    await page.wait_for_timeout(3000)
+                    return True
 
         except Exception:
             continue
 
+    # که Kolkata د تڼۍ یا لینک په بڼه وي
+    elements = page.get_by_text(
+        re.compile("Kolkata", re.I)
+    )
+
+    for i in range(await elements.count()):
+        item = elements.nth(i)
+
+        try:
+            if await item.is_visible():
+                await item.click(timeout=5000)
+                print("Kolkata clicked")
+                await page.wait_for_timeout(3000)
+                return True
+        except Exception:
+            continue
+
+    return False
+
+
+async def find_book_button(page):
+    patterns = [
+        r"^book now$",
+        r"^book$",
+        r"^register$",
+        r"^booking$",
+        r"^book exam$"
+    ]
+
+    for pattern in patterns:
+        for role in ["button", "link"]:
+            locator = page.get_by_role(
+                role,
+                name=re.compile(pattern, re.I)
+            )
+
+            if await locator.count() > 0:
+                item = locator.first
+
+                try:
+                    if await item.is_visible() and await item.is_enabled():
+                        return item
+                except Exception:
+                    pass
+
     return None
 
 
-# ==================================
-# اصلي پروګرام
-# ==================================
-
 async def main():
-
-    print("Opening Goethe A1 website...")
-
     async with async_playwright() as p:
 
-        browser = await p.chromium.launch(
-            headless=True
-        )
-
+        browser = await p.chromium.launch(headless=True)
         context = await browser.new_context()
-
         page = await context.new_page()
 
         try:
+            print("Opening Goethe A1 Start Deutsch 1...")
 
             await page.goto(
                 START_URL,
@@ -124,89 +118,67 @@ async def main():
 
             await page.wait_for_timeout(5000)
 
-            print("Goethe website opened.")
+            # A1 Start Deutsch 1 پاڼه
+            print("A1 Start Deutsch 1 page opened.")
+
+            # د Kolkata انتخاب
+            selected = await choose_kolkata(page)
+
+            if not selected:
+                print("Kolkata option not found.")
 
             # د Book تڼۍ پیدا کول
-            button = await find_booking_button(page)
+            book = await find_book_button(page)
 
-            if button is None:
-
-                print("Booking button not found.")
-
+            if book is None:
                 send_telegram(
-                    "Goethe A1 پاڼه خلاصه شوه، خو Book/Register تڼۍ پیدا نه شوه.",
+                    "Goethe A1 Start Deutsch 1 پاڼه خلاصه شوه، "
+                    "خو د Kolkata یا Book انتخاب په پاڼه کې پیدا نه شو. "
+                    "اوس مهال د امتحان نېټې هم نه ښکاري.",
                     page.url
                 )
-
-                await browser.close()
                 return
 
-            print("Clicking booking button...")
+            print("Book button found. Clicking...")
 
-            # د نوې پاڼې د خلاصېدو څارنه
-            popup_task = asyncio.create_task(
-                context.wait_for_event(
-                    "page",
-                    timeout=12000
-                )
-            )
-
-            await button.click(timeout=15000)
-
+            # د نوې پاڼې یا هماغې پاڼې د بدلون څارنه
             try:
+                async with page.expect_popup(timeout=10000) as popup:
+                    await book.click(timeout=15000)
 
-                booking_page = await popup_task
-
-                await booking_page.wait_for_load_state(
-                    "domcontentloaded",
-                    timeout=30000
-                )
+                booking_page = await popup.value
 
             except PlaywrightTimeoutError:
-
+                await book.click(timeout=15000)
                 booking_page = page
 
-            await booking_page.wait_for_timeout(5000)
+            await booking_page.wait_for_load_state(
+                "domcontentloaded",
+                timeout=30000
+            )
+
+            await booking_page.wait_for_timeout(4000)
 
             final_url = booking_page.url
 
-            print("Final booking URL:", final_url)
+            print("Booking page:", final_url)
 
-            # Telegram ته د وروستي لینک لېږل
-            if final_url and final_url.startswith("http"):
-
-                send_telegram(
-                    "Goethe A1: د Book تڼۍ کېکاږل شوه.\n"
-                    "دا د پرانیستل شوې پاڼې لینک دی:",
-                    final_url
-                )
-
-                print("Link successfully sent to Telegram.")
-
-            else:
-
-                send_telegram(
-                    "د بکینګ لینک پیدا نه شو.",
-                    START_URL
-                )
+            send_telegram(
+                "Goethe A1 Kolkata: د Book تڼۍ وروسته پرانیستل شوی لینک:",
+                final_url
+            )
 
         except Exception as error:
-
             print("ERROR:", str(error))
 
-            try:
-                send_telegram(
-                    "Goethe Bot Error:\n" + str(error),
-                    START_URL
-                )
-            except Exception as telegram_error:
-                print("Telegram error:", telegram_error)
+            send_telegram(
+                "د Goethe Bot ستونزه:\n" + str(error),
+                START_URL
+            )
 
         finally:
-
             await browser.close()
 
 
 if __name__ == "__main__":
-
     asyncio.run(main()) 
