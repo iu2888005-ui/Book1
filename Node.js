@@ -1,60 +1,46 @@
-
 const { chromium } = require('playwright');
 const https = require('https');
 const fs = require('fs');
 const FormData = require('form-data');
 
-// ===== Telegram Settings =====
+// ====================== ستاسو معلومات ======================
 const TELEGRAM_BOT_TOKEN = '8737718436:AAFGotBb9gQEUPSnutWKTKwODA93oLrbvv0';
 const TELEGRAM_CHAT_ID = '8295417969';
+// ==========================================================
 
-// ===== Goethe Website =====
-const TARGET_URL =
-  'https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm';
+const TARGET_URL = 'https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm';
 
-// Send Telegram Text
 function sendText(text) {
   return new Promise((resolve, reject) => {
-    const url =
-      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage` +
-      `?chat_id=${TELEGRAM_CHAT_ID}&text=${encodeURIComponent(text)}`;
-
+    const url = `https://api.telegram.org/bot\( {TELEGRAM_BOT_TOKEN}/sendMessage?chat_id= \){TELEGRAM_CHAT_ID}&text=${encodeURIComponent(text)}&parse_mode=HTML`;
+    
     https.get(url, (res) => {
       let data = '';
-
       res.on('data', chunk => data += chunk);
-
       res.on('end', () => {
-        console.log('Text response:', data);
-
-        try {
-          const result = JSON.parse(data);
-
-          if (!result.ok) {
-            reject(new Error(result.description));
-          } else {
-            resolve(result);
-          }
-        } catch (err) {
-          reject(err);
-        }
+        console.log('Text Response:', data);
+        resolve(data);
       });
-    }).on('error', reject);
+    }).on('error', (err) => {
+      console.error('Text Error:', err.message);
+      reject(err);
+    });
   });
 }
 
-// Send Telegram Screenshot
 function sendPhoto(filePath, caption) {
   return new Promise((resolve, reject) => {
     if (!fs.existsSync(filePath)) {
-      return reject(new Error('Screenshot file not found'));
+      return reject(new Error('Screenshot file does not exist'));
     }
 
     const form = new FormData();
-
     form.append('chat_id', TELEGRAM_CHAT_ID);
-    form.append('caption', caption.substring(0, 1024));
-    form.append('photo', fs.createReadStream(filePath));
+    form.append('caption', caption.substring(0, 1000));
+    form.append('photo', fs.createReadStream(filePath), {
+      filename: 'goethe.png',
+      contentType: 'image/png'
+    });
 
     const req = https.request({
       hostname: 'api.telegram.org',
@@ -63,47 +49,38 @@ function sendPhoto(filePath, caption) {
       headers: form.getHeaders()
     }, (res) => {
       let data = '';
-
       res.on('data', chunk => data += chunk);
-
       res.on('end', () => {
-        console.log('Photo response:', data);
-
-        try {
-          const result = JSON.parse(data);
-
-          if (!result.ok) {
-            reject(new Error(result.description));
-          } else {
-            resolve(result);
-          }
-        } catch (err) {
-          reject(err);
-        }
+        console.log('Photo Response:', data);
+        resolve(data);
       });
     });
 
-    req.on('error', reject);
     form.pipe(req);
+    req.on('error', (err) => {
+      console.error('Photo Error:', err.message);
+      reject(err);
+    });
   });
 }
 
-// Main Function
 (async () => {
+  console.log('شروع کیږي...');
+  
   const browser = await chromium.launch({
-    headless: true
+    headless: true,
+    args: ['--no-sandbox', '--disable-setuid-sandbox']
   });
 
-  const page = await browser.newPage({
-    viewport: {
-      width: 1280,
-      height: 900
-    }
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
   });
+
+  const page = await context.newPage();
 
   try {
     console.log('پاڼه خلاصوم...');
-
     await page.goto(TARGET_URL, {
       waitUntil: 'domcontentloaded',
       timeout: 60000
@@ -111,18 +88,15 @@ function sendPhoto(filePath, caption) {
 
     await page.waitForTimeout(4000);
 
+    // سکرین شاټ
     const screenshotPath = 'goethe.png';
+    await page.screenshot({ path: screenshotPath, fullPage: false });
 
-    // لومړنی Screenshot
-    await page.screenshot({
-      path: screenshotPath,
-      fullPage: false
-    });
-
+    // د Book بټن لټون
     let clicked = false;
     let finalUrl = page.url();
 
-    const possibleButtons = [
+    const selectors = [
       'text=Book',
       'text=Register',
       'text=Buchen',
@@ -131,58 +105,47 @@ function sendPhoto(filePath, caption) {
       'a:has-text("Book")',
       'button:has-text("Book")',
       'a:has-text("Register")',
-      'button:has-text("Register")'
+      'button:has-text("Register")',
+      'a:has-text("Buchen")',
+      'button:has-text("Buchen")'
     ];
 
-    for (const selector of possibleButtons) {
+    for (const selector of selectors) {
       try {
-        const el = page.locator(selector).first();
-
-        if (await el.count() > 0 && await el.isVisible()) {
-          await el.click({ timeout: 3000 });
-
+        const element = await page.$(selector);
+        if (element) {
+          console.log(`بټن وموندل شو: ${selector}`);
+          await element.click({ timeout: 5000 });
           await page.waitForTimeout(5000);
-
           finalUrl = page.url();
           clicked = true;
-
-          await page.screenshot({
-            path: screenshotPath,
-            fullPage: false
-          });
-
+          await page.screenshot({ path: screenshotPath, fullPage: false });
           break;
         }
-      } catch (err) {
-        console.log('Selector skipped:', selector);
-      }
+      } catch (e) {}
     }
 
-    // Telegram Message
-    const msg = clicked
-      ? `✅ Book کلیک شو!\n\nلینک:\n${finalUrl}`
-      : `ℹ️ Book بټن ونه موندل شو\n\nاوسنی لینک:\n${finalUrl}`;
+    // پیغام
+    const message = clicked
+      ? `✅ <b>Book بټن کلیک شو!</b>\n\nلینک:\n${finalUrl}`
+      : `ℹ️ <b>Book بټن ونه موندل شو</b>\n\nاوسنی لینک:\n${finalUrl}`;
 
-    await sendText(msg);
+    // لومړی متن
+    await sendText(message);
 
-    // Telegram Screenshot
-    await sendPhoto(
-      screenshotPath,
-      clicked ? 'وروسته له Book کلیک' : 'اوسنی حالت'
-    );
+    // بیا عکس
+    await sendPhoto(screenshotPath, clicked ? 'وروسته له Book کلیک' : 'اوسنی حالت');
 
     console.log('بریا! پیغام او عکس واستول شول.');
 
-  } catch (err) {
-    console.error(err);
-
+  } catch (error) {
+    console.error('اصلي خطا:', error.message);
     try {
-      await sendText(`❌ خطا: ${err.message}`);
-    } catch (telegramError) {
-      console.error('Telegram error:', telegramError);
+      await sendText(`❌ خطا راغله:\n${error.message}`);
+    } catch (e) {
+      console.error('د خطا پیغام هم ونه لیږل شو');
     }
-
   } finally {
     await browser.close();
   }
-})();
+})(); 
