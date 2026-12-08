@@ -2,28 +2,44 @@ name: Goethe Bot Checker
 
 on:
   schedule:
-    # د بېلګې په توګه: هره ورځ د UTC وخت په 08:00 بجو پرمخ ځي (د افغانستان وخت ته نږدې)
+    # هره ورځ د UTC وخت په 08:00 بجو (د افغانستان وخت ته نږدې 12:30)
     - cron: '0 8 * * *'
-  workflow_dispatch:  # د لاسي پیل کولو اجازه ورکوي
+  workflow_dispatch:  # د لاسي پیل کولو اجازه
 
 jobs:
   run-script:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - uses: actions/checkout@v4
-      
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          
-      - name: Install dependencies
+
+      - name: Install Python dependencies
         run: |
+          python -m pip install --upgrade pip
           pip install -r requirements.txt
-          playwright install --with-deps chromium  # مهم: د Playwright براوزر نصب کړئ
-          
+
+      - name: Install Playwright browsers
+        run: |
+          playwright install --with-deps chromium
+
       - name: Run script
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
-        run: python your_script.py 
+        run: python your_script.py
+
+      - name: Upload screenshot artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: |
+            *.png
+          if-no-files-found: ignore 
