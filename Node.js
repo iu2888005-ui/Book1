@@ -1,14 +1,10 @@
 const { chromium } = require('playwright');
 const https = require('https');
 const fs = require('fs');
-const FormData = require('form-data');
 
-// ====================== ستاسو معلومات ======================
 const TELEGRAM_BOT_TOKEN = '9181554674:AAE-KS1Abp0FaWJ1Dilpw-cwmvyTEa4MUGA';
 const TELEGRAM_CHAT_ID = '8295417969';
-// ==========================================================
 
-// ستاسو نوی لینک
 const TARGET_URL = 'https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm?examId=0808CED2D18FF28089DF519079C90C0428DF8A7ABE90FAE75FF955A28590CFAADDCABD9D8F14791F88BCFDD457D21F8DBBA889C404D6079BA42BD610C8DF9FE7';
 
 function sendText(text) {
@@ -49,73 +45,61 @@ function sendText(text) {
 
     await page.waitForTimeout(5000);
 
-    // سکرین شاټ (اختیاري)
-    const screenshotPath = 'goethe.png';
-    await page.screenshot({ path: screenshotPath, fullPage: false });
-
-    // د Book بټن قوي لټون
     let clicked = false;
     let finalUrl = page.url();
 
-    // مختلف ممکنه بټنونه
-    const selectors = [
-      'button:has-text("Book")',
-      'a:has-text("Book")',
-      'button:has-text("Register")',
-      'a:has-text("Register")',
-      'button:has-text("Buchen")',
-      'a:has-text("Buchen")',
-      'text=Book',
-      'text=Register',
-      'text=Buchen',
-      '[class*="btn"]',
-      '[class*="button"]',
-      'button.green',
-      'a.green',
-      'button[style*="green"]',
-      'input[type="submit"]',
-      'button[type="submit"]'
-    ];
-
-    for (const selector of selectors) {
-      try {
-        const elements = await page.\[ (selector);
-        for (const element of elements) {
-          const text = await element.innerText().catch(() => '');
-          const isVisible = await element.isVisible().catch(() => false);
-          
-          if (isVisible && (text.toLowerCase().includes('book') || text.toLowerCase().includes('register') || text.toLowerCase().includes('buchen'))) {
-            console.log('بټن وموندل شو: ' + text);
-            await element.click({ timeout: 5000 });
-            await page.waitForTimeout(6000);
-            finalUrl = page.url();
-            clicked = true;
-            break;
-          }
-        }
-        if (clicked) break;
-      } catch (e) {}
+    // د Book بټن لټون
+    try {
+      // لومړی هڅه
+      const bookButton = await page.$('text=Book');
+      if (bookButton) {
+        console.log('Book بټن وموندل شو');
+        await bookButton.click();
+        await page.waitForTimeout(6000);
+        finalUrl = page.url();
+        clicked = true;
+      }
+    } catch (e) {
+      console.log('لومړۍ هڅه ناکامه');
     }
 
-    // که پورته ونه موندل شو، نو ټول بټنونه وګوره
+    // دویمه هڅه
     if (!clicked) {
       try {
-        const allButtons = await page. \]('button, a, input[type="submit"]');
-        for (const btn of allButtons) {
-          const text = await btn.innerText().catch(() => '');
-          if (text && (text.toLowerCase().includes('book') || text.toLowerCase().includes('register'))) {
-            console.log('بټن وموندل شو (عمومي): ' + text);
-            await btn.click({ timeout: 5000 });
+        const registerButton = await page.$('text=Register');
+        if (registerButton) {
+          console.log('Register بټن وموندل شو');
+          await registerButton.click();
+          await page.waitForTimeout(6000);
+          finalUrl = page.url();
+          clicked = true;
+        }
+      } catch (e) {
+        console.log('دویمه هڅه ناکامه');
+      }
+    }
+
+    // دریمه هڅه - ټول بټنونه
+    if (!clicked) {
+      try {
+        const buttons = await page. \]('button');
+        for (let i = 0; i < buttons.length; i++) {
+          const text = await buttons[i].innerText();
+          if (text && text.toLowerCase().indexOf('book') !== -1) {
+            console.log('بټن وموندل شو: ' + text);
+            await buttons[i].click();
             await page.waitForTimeout(6000);
             finalUrl = page.url();
             clicked = true;
             break;
           }
         }
-      } catch (e) {}
+      } catch (e) {
+        console.log('دریمه هڅه ناکامه');
+      }
     }
 
-    // پایله واستوه
+    // پایله
     let message;
     if (clicked) {
       message = '✅ Book بټن کلیک شو!\n\nوروستی لینک:\n' + finalUrl;
@@ -125,13 +109,14 @@ function sendText(text) {
 
     await sendText(message);
 
-    console.log('کار پای ته ورسېد. کلیک شو؟ ' + clicked);
-    console.log('وروستی URL: ' + finalUrl);
+    console.log('کار پای ته ورسېد');
+    console.log('کلیک شو: ' + clicked);
+    console.log('URL: ' + finalUrl);
 
   } catch (error) {
-    console.error('اصلي خطا:', error.message);
+    console.error('خطا:', error.message);
     await sendText('❌ خطا: ' + error.message);
   } finally {
     await browser.close();
   }
-})(); 
+})();
