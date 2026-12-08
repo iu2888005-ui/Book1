@@ -8,7 +8,7 @@ const TELEGRAM_BOT_TOKEN = '9181554674:AAE-KS1Abp0FaWJ1Dilpw-cwmvyTEa4MUGA';
 const TELEGRAM_CHAT_ID = '8295417969';
 // ==========================================================
 
-const TARGET_URL = 'https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm';
+const TARGET_URL = 'https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm?examId=0808CED2D18FF28089DF519079C90C0428DF8A7ABE90FAE75FF955A28590CFAADDCABD9D8F14791F88BCFDD457D21F8DBBA889C404D6079BA42BD610C8DF9FE7';
 
 function sendText(text) {
   return new Promise(function(resolve, reject) {
