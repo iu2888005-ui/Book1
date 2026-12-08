@@ -1,9 +1,11 @@
 import requests
 from playwright.sync_api import sync_playwright
 
-BOT_TOKEN = "9181554674:AAE-KS1Abp0FaWJ1Dilpw-cwmvyTEa4MUGA"
-CHAT_ID = "8295417969"
-URL = "https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm?examId=..."
+# ⬇️ دلته خپل ټوکن او چاټ آی‌ډ ولیکئ (د Secret ته اړتیا نشته) ⬇️
+BOT_TOKEN = "9181554674:AAE-KS1Abp0FaWJ1Dilpw-cwmvyTEa4MUGA"  # خپل ټوکن دلته ولیکئ
+CHAT_ID = "8295417969"            # خپل چاټ آی‌ډ دلته ولیکئ
+
+URL = "https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm?examId=0808CED2D18FF28089DF519079C90C0428DF8A7ABE90FAE75FF955A28590CFAADDCABD9D8F14791F88BCFDD457D21F8DBBA889C404D6079BA42BD610C8DF9FE7"
 
 def notify(text):
     try:
@@ -18,8 +20,7 @@ def notify(text):
 with sync_playwright() as p:
     browser = p.chromium.launch(
         headless=True,
-        args=["--disable-blink-features=AutomationControlled",
-              "--no-sandbox"],
+        args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
     )
     context = browser.new_context(
         user_agent=("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -49,7 +50,6 @@ with sync_playwright() as p:
             notify("ازموینه نشته / ځای نشته.")
             raise SystemExit
 
-        # د Book تڼۍ لټون — ډېر variants
         candidates = [
             page.locator('.booking-sticky a[onclick*="gotoExamDetail"]'),
             page.get_by_role("link", name="Book", exact=True),
@@ -74,7 +74,6 @@ with sync_playwright() as p:
             notify("Book تڼۍ ونه موندل شوه. اسکرین‌شاټ خوندي شو.")
             raise SystemExit
 
-        # یوازې یو ځل کلیک، د popup اختیاري
         detail_page = page
         try:
             with page.expect_popup(timeout=10000) as popup_info:
