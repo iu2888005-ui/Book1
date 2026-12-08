@@ -1,4 +1,4 @@
-name: Goethe A1 Kolkata Checker
+name: Goethe A1 Checker
 
 on:
   workflow_dispatch:
@@ -16,13 +16,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install packages
+      - name: Install dependencies
         run: |
-          pip install playwright requests
+          pip install -r requirements.txt
           python -m playwright install --with-deps chromium
 
-      - name: Check Goethe booking
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
+      - name: Run bot
         run: python main.py 
