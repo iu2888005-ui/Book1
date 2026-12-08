@@ -1,39 +1,24 @@
-name: Goethe A1 Kolkata Bot
+name: Goethe A1 Kolkata Monitor
 
 on:
+  schedule:
+    - cron: "0 * * * *"   # هر ساعت
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
   check:
     runs-on: ubuntu-latest
-
-    timeout-minutes: 10
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install dependencies
+      - name: Install
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install playwright requests
           playwright install --with-deps chromium
 
-      - name: Run Goethe Bot
-        run: python main.py
-
-      - name: Upload Debug Screenshot
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: goethe-debug
-          path: goethe-debug.png
-          if-no-files-found: ignore 
+      - name: Run monitor
+        run: python monitor.py 
