@@ -22,7 +22,6 @@ function sendText(text) {
         resolve(data);
       });
     }).on('error', function(err) {
-      console.error('Text Error:', err.message);
       reject(err);
     });
   });
@@ -36,17 +35,16 @@ function sendPhoto(filePath, caption) {
 
     const form = new FormData();
     form.append('chat_id', TELEGRAM_CHAT_ID);
-    form.append('caption', caption.substring(0, 1000));
-    form.append('photo', fs.createReadStream(filePath), {
-      filename: 'goethe.png',
-      contentType: 'image/png'
-    });
+    form.append('caption', caption);
+    form.append('photo', fs.createReadStream(filePath));
+
+    const headers = form.getHeaders();
 
     const req = https.request({
       hostname: 'api.telegram.org',
       path: '/bot' + TELEGRAM_BOT_TOKEN + '/sendPhoto',
       method: 'POST',
-      headers: form.getHeaders()
+      headers: headers
     }, function(res) {
       let data = '';
       res.on('data', function(chunk) { data += chunk; });
@@ -57,8 +55,8 @@ function sendPhoto(filePath, caption) {
     });
 
     form.pipe(req);
+
     req.on('error', function(err) {
-      console.error('Photo Error:', err.message);
       reject(err);
     });
   });
@@ -72,12 +70,9 @@ function sendPhoto(filePath, caption) {
     args: ['--no-sandbox', '--disable-setuid-sandbox']
   });
 
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 900 },
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 900 }
   });
-
-  const page = await context.newPage();
 
   try {
     console.log('پاڼه خلاصوم...');
@@ -105,9 +100,7 @@ function sendPhoto(filePath, caption) {
       'a:has-text("Book")',
       'button:has-text("Book")',
       'a:has-text("Register")',
-      'button:has-text("Register")',
-      'a:has-text("Buchen")',
-      'button:has-text("Buchen")'
+      'button:has-text("Register")'
     ];
 
     for (const selector of selectors) {
@@ -133,21 +126,22 @@ function sendPhoto(filePath, caption) {
       message = 'ℹ️ Book بټن ونه موندل شو\n\nاوسنی لینک:\n' + finalUrl;
     }
 
-    // لومړی متن
+    // لومړی متن واستوه
     await sendText(message);
 
-    // بیا عکس
-    await sendPhoto(screenshotPath, clicked ? 'وروسته له Book کلیک' : 'اوسنی حالت');
+    // بیا عکس هڅه وکړه
+    try {
+      await sendPhoto(screenshotPath, clicked ? 'وروسته له Book کلیک' : 'اوسنی حالت');
+    } catch (photoError) {
+      console.log('عکس ونه لیږل شو:', photoError.message);
+      await sendText('⚠️ عکس ونه لیږل شو، خو لینک پورته دی.');
+    }
 
-    console.log('بریا! پیغام او عکس واستول شول.');
+    console.log('کار پای ته ورسېد.');
 
   } catch (error) {
     console.error('اصلي خطا:', error.message);
-    try {
-      await sendText('❌ خطا راغله:\n' + error.message);
-    } catch (e) {
-      console.error('د خطا پیغام هم ونه لیږل شو');
-    }
+    await sendText('❌ خطا: ' + error.message);
   } finally {
     await browser.close();
   }
