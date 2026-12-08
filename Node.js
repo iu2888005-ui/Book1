@@ -1,111 +1,214 @@
 const { chromium } = require('playwright');
 const https = require('https');
+const fs = require('fs');
+const FormData = require('form-data');
 
+// ========== TELEGRAM SETTINGS ==========
 const TELEGRAM_BOT_TOKEN = '9181554674:AAE-KS1Abp0FaWJ1Dilpw-cwmvyTEa4MUGA';
 const TELEGRAM_CHAT_ID = '8295417969';
 
-const TARGET_URL = 'https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm?examId=0808CED2D18FF28089DF519079C90C0428DF8A7ABE90FAE75FF955A28590CFAADDCABD9D8F14791F88BCFDD457D21F8DBBA889C404D6079BA42BD610C8DF9FE7';
+// ========== GOETHE WEBSITE ==========
+const TARGET_URL =
+  'https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm';
 
+// ========== SEND TELEGRAM TEXT ==========
 function sendText(text) {
-  return new Promise(function(resolve, reject) {
-    const url = 'https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/sendMessage?chat_id=' + TELEGRAM_CHAT_ID + '&text=' + encodeURIComponent(text);
-    
-    https.get(url, function(res) {
+  return new Promise((resolve, reject) => {
+    const postData = new URLSearchParams({
+      chat_id: TELEGRAM_CHAT_ID,
+      text: text
+    }).toString();
+
+    const req = https.request({
+      hostname: 'api.telegram.org',
+      path: `/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': Buffer.byteLength(postData)
+      }
+    }, (res) => {
       let data = '';
-      res.on('data', function(chunk) { data += chunk; });
-      res.on('end', function() {
-        console.log('Text Response:', data);
-        resolve(data);
+
+      res.on('data', chunk => data += chunk);
+
+      res.on('end', () => {
+        try {
+          const result = JSON.parse(data);
+
+          if (!result.ok) {
+            reject(new Error(result.description));
+          } else {
+            console.log('Telegram text sent!');
+            resolve(result);
+          }
+        } catch (err) {
+          reject(err);
+        }
       });
-    }).on('error', function(err) {
-      reject(err);
     });
+
+    req.on('error', reject);
+    req.write(postData);
+    req.end();
   });
 }
 
+// ========== SEND TELEGRAM PHOTO ==========
+function sendPhoto(filePath, caption) {
+  return new Promise((resolve, reject) => {
+    if (!fs.existsSync(filePath)) {
+      return reject(new Error('Screenshot not found'));
+    }
+
+    const form = new FormData();
+
+    form.append('chat_id', TELEGRAM_CHAT_ID);
+    form.append('caption', caption.substring(0, 1024));
+    form.append('photo', fs.createReadStream(filePath));
+
+    const req = https.request({
+      hostname: 'api.telegram.org',
+      path: `/bot${TELEGRAM_BOT_TOKEN}/sendPhoto`,
+      method: 'POST',
+      headers: form.getHeaders()
+    }, (res) => {
+      let data = '';
+
+      res.on('data', chunk => data += chunk);
+
+      res.on('end', () => {
+        try {
+          const result = JSON.parse(data);
+
+          if (!result.ok) {
+            reject(new Error(result.description));
+          } else {
+            console.log('Telegram photo sent!');
+            resolve(result);
+          }
+        } catch (err) {
+          reject(err);
+        }
+      });
+    });
+
+    req.on('error', reject);
+    form.pipe(req);
+  });
+}
+
+// ========== MAIN BOT ==========
 (async () => {
-  console.log('شروع کیږي...');
-  
+
+  if (!TELEGRAM_BOT_TOKEN) {
+    throw new Error('TELEGRAM_BOT_TOKEN is missing');
+  }
+
   const browser = await chromium.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox']
+    headless: true
   });
 
   const page = await browser.newPage({
-    viewport: { width: 1280, height: 900 }
+    viewport: {
+      width: 1280,
+      height: 900
+    }
   });
 
+  const screenshotPath = 'goethe.png';
+
   try {
-    console.log('پاڼه خلاصوم...');
+
+    console.log('Goethe website opening...');
+
     await page.goto(TARGET_URL, {
-      waitUntil: 'networkidle',
+      waitUntil: 'domcontentloaded',
       timeout: 60000
     });
 
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(4000);
+
+    // لومړی Screenshot
+    await page.screenshot({
+      path: screenshotPath,
+      fullPage: false
+    });
+
+    // د عکس مطابق اصلي Book بټن
+    const bookButton = page.locator(
+      '.booking-sticky a[onclick*="gotoExamDetail"]'
+    ).first();
 
     let clicked = false;
-    let finalUrl = page.url();
 
-    // د شنه Book بټن کلیک
-    try {
-      // تر ټولو دقیق selector
-      const bookBtn = await page.$('a.bg-green-400:has-text("Book")');
-      
-      if (bookBtn) {
-        console.log('شنه Book بټن وموندل شو');
-        await bookBtn.click();
-        await page.waitForTimeout(8000);
-        finalUrl = page.url();
-        clicked = true;
-      } else {
-        // بدیل لاره
-        const bookBtn2 = await page.$('a:has-text("Book")');
-        if (bookBtn2) {
-          console.log('Book بټن وموندل شو (دویمه لاره)');
-          await bookBtn2.click();
-          await page.waitForTimeout(8000);
-          finalUrl = page.url();
-          clicked = true;
-        }
-      }
-    } catch (e) {
-      console.log('کلیک کې خطا:', e.message);
-    }
+    if (
+      await bookButton.count() > 0 &&
+      await bookButton.isVisible()
+    ) {
 
-    // که لا هم نه وي کلیک شوی، د JavaScript له لارې هڅه
-    if (!clicked) {
-      try {
-        await page.evaluate(() => {
-          if (typeof gotoExamDetail === 'function') {
-            gotoExamDetail();
-          }
-        });
-        await page.waitForTimeout(8000);
-        finalUrl = page.url();
-        clicked = true;
-        console.log('د JavaScript له لارې کلیک شو');
-      } catch (e) {}
-    }
+      console.log('Book button found!');
 
-    // پایله
-    let message;
-    if (clicked) {
-      message = '✅ Book بټن کلیک شو!\n\nوروستی لینک:\n' + finalUrl;
+      await bookButton.scrollIntoViewIfNeeded();
+
+      await bookButton.click({
+        timeout: 15000
+      });
+
+      clicked = true;
+
+      console.log('Book button clicked!');
+
+      // د پاڼې د بدلون لپاره انتظار
+      await page.waitForTimeout(5000);
+
+      await page.screenshot({
+        path: screenshotPath,
+        fullPage: false
+      });
+
     } else {
-      message = 'ℹ️ Book بټن ونه موندل شو\n\nاوسنی لینک:\n' + finalUrl;
+
+      console.log('Book button not found!');
+
     }
+
+    // وروستی URL
+    const finalUrl = page.url();
+
+    // د Telegram پیغام
+    const message = clicked
+      ? `✅ Goethe Book button clicked!\n\n🌐 Current URL:\n${finalUrl}`
+      : `⚠️ Book button not found!\n\n🌐 Current URL:\n${finalUrl}`;
 
     await sendText(message);
 
-    console.log('کار پای ته ورسېد');
-    console.log('کلیک شو: ' + clicked);
-    console.log('URL: ' + finalUrl);
+    // Screenshot Telegram ته لېږل
+    await sendPhoto(
+      screenshotPath,
+      clicked
+        ? '✅ After clicking Goethe Book button'
+        : '⚠️ Goethe current page'
+    );
+
+    console.log('All tasks completed!');
 
   } catch (error) {
-    console.error('خطا:', error.message);
-    await sendText('❌ خطا: ' + error.message);
+
+    console.error('ERROR:', error);
+
+    try {
+      await sendText(
+        `❌ Goethe Bot Error:\n${error.message}`
+      );
+    } catch (telegramError) {
+      console.error(telegramError);
+    }
+
   } finally {
+
     await browser.close();
+
   }
+
 })(); 
