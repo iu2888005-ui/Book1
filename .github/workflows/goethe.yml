@@ -2,9 +2,8 @@ name: Goethe Bot Checker
 
 on:
   schedule:
-    # هره ورځ د UTC وخت په 08:00 بجو (د افغانستان وخت ته نږدې 12:30)
     - cron: '0 8 * * *'
-  workflow_dispatch:  # د لاسي پیل کولو اجازه
+  workflow_dispatch:
 
 jobs:
   run-script:
@@ -30,16 +29,12 @@ jobs:
           playwright install --with-deps chromium
 
       - name: Run script
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
-        run: python your_script.py
+        run: python main.py
 
       - name: Upload screenshot artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: |
-            *.png
+          path: "*.png"
           if-no-files-found: ignore 
