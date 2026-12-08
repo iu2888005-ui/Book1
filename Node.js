@@ -1,6 +1,5 @@
 const { chromium } = require('playwright');
 const https = require('https');
-const fs = require('fs');
 
 const TELEGRAM_BOT_TOKEN = '9181554674:AAE-KS1Abp0FaWJ1Dilpw-cwmvyTEa4MUGA';
 const TELEGRAM_CHAT_ID = '8295417969';
@@ -48,55 +47,58 @@ function sendText(text) {
     let clicked = false;
     let finalUrl = page.url();
 
-    // د Book بټن لټون
+    // هڅه ۱: text=Book
     try {
-      // لومړی هڅه
-      const bookButton = await page.$('text=Book');
-      if (bookButton) {
-        console.log('Book بټن وموندل شو');
-        await bookButton.click();
+      const btn1 = await page.$('text=Book');
+      if (btn1) {
+        console.log('Book بټن وموندل شو (۱)');
+        await btn1.click();
         await page.waitForTimeout(6000);
         finalUrl = page.url();
         clicked = true;
       }
-    } catch (e) {
-      console.log('لومړۍ هڅه ناکامه');
-    }
+    } catch (e) {}
 
-    // دویمه هڅه
+    // هڅه ۲: text=Register
     if (!clicked) {
       try {
-        const registerButton = await page.$('text=Register');
-        if (registerButton) {
+        const btn2 = await page.$('text=Register');
+        if (btn2) {
           console.log('Register بټن وموندل شو');
-          await registerButton.click();
+          await btn2.click();
           await page.waitForTimeout(6000);
           finalUrl = page.url();
           clicked = true;
         }
-      } catch (e) {
-        console.log('دویمه هڅه ناکامه');
-      }
+      } catch (e) {}
     }
 
-    // دریمه هڅه - ټول بټنونه
+    // هڅه ۳: button چې Book لري
     if (!clicked) {
       try {
-        const buttons = await page. \]('button');
-        for (let i = 0; i < buttons.length; i++) {
-          const text = await buttons[i].innerText();
-          if (text && text.toLowerCase().indexOf('book') !== -1) {
-            console.log('بټن وموندل شو: ' + text);
-            await buttons[i].click();
-            await page.waitForTimeout(6000);
-            finalUrl = page.url();
-            clicked = true;
-            break;
-          }
+        const btn3 = await page.$('button:has-text("Book")');
+        if (btn3) {
+          console.log('Book بټن وموندل شو (۳)');
+          await btn3.click();
+          await page.waitForTimeout(6000);
+          finalUrl = page.url();
+          clicked = true;
         }
-      } catch (e) {
-        console.log('دریمه هڅه ناکامه');
-      }
+      } catch (e) {}
+    }
+
+    // هڅه ۴: a ټاګ
+    if (!clicked) {
+      try {
+        const btn4 = await page.$('a:has-text("Book")');
+        if (btn4) {
+          console.log('Book لینک وموندل شو');
+          await btn4.click();
+          await page.waitForTimeout(6000);
+          finalUrl = page.url();
+          clicked = true;
+        }
+      } catch (e) {}
     }
 
     // پایله
