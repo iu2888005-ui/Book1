@@ -1,24 +1,26 @@
-name: Goethe A1 Kolkata Monitor
+name: Goethe A1 Book Click
 
 on:
+  workflow_dispatch:          # لاسي چلول
   schedule:
-    - cron: "0 * * * *"   # هر ساعت
-  workflow_dispatch:
+    - cron: '*/15 * * * *'    # هر ۱۵ دقیقې (د اړتیا سره بدل کړئ)
 
 jobs:
-  check:
+  run:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
+          node-version: '20'
 
-      - name: Install
+      - name: Install dependencies
         run: |
-          pip install playwright requests
-          playwright install --with-deps chromium
+          npm init -y
+          npm install playwright form-data
+          npx playwright install --with-deps chromium
 
-      - name: Run monitor
-        run: python monitor.py 
+      - name: Run script
+        run: node monitor.js 
