@@ -1,26 +1,32 @@
-name: Goethe A1 Book Click
+name: Goethe Booking Checker
 
 on:
-  workflow_dispatch:          # لاسي چلول
+  workflow_dispatch:
   schedule:
-    - cron: '*/15 * * * *'    # هر ۱۵ دقیقې (د اړتیا سره بدل کړئ)
+    - cron: '*/30 * * * *'
 
 jobs:
-  run:
+  check-booking:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Setup Node
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: 20
 
       - name: Install dependencies
         run: |
-          npm init -y
           npm install playwright form-data
-          npx playwright install --with-deps chromium
+          npx playwright install chromium --with-deps
 
-      - name: Run script
-        run: node monitor.js 
+      - name: Run Goethe checker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node bot.js 
