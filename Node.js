@@ -42,62 +42,58 @@ function sendText(text) {
       timeout: 60000
     });
 
-    await page.waitForTimeout(6000);
+    await page.waitForTimeout(5000);
 
     let clicked = false;
     let finalUrl = page.url();
-    let foundButtons = [];
 
-    // ټول ممکنه بټنونه راټول کړه
-    const allElements = await page.locator('button, a, input[type="submit"], input[type="button"], .btn, [role="button"]').all();
-
-    console.log('ټول عناصر: ' + allElements.length);
-
-    for (let i = 0; i < allElements.length; i++) {
-      try {
-        const el = allElements[i];
-        const text = (await el.innerText().catch(() => '')) || '';
-        const value = (await el.getAttribute('value').catch(() => '')) || '';
-        const fullText = (text + ' ' + value).toLowerCase().trim();
-
-        if (fullText) {
-          foundButtons.push(fullText);
-        }
-
-        if (fullText.includes('book') || fullText.includes('register') || fullText.includes('buchen') || fullText.includes('anmelden')) {
-          console.log('مناسب بټن وموندل شو: ' + fullText);
-          
-          await el.scrollIntoViewIfNeeded();
-          await page.waitForTimeout(1000);
-          await el.click({ timeout: 5000 });
-          
-          await page.waitForTimeout(7000);
-          finalUrl = page.url();
-          clicked = true;
-          break;
-        }
-      } catch (e) {
-        // ادامه ورکړه
-      }
-    }
-
-    // که ونه موندل شو نو د متن له مخې هڅه وکړه
-    if (!clicked) {
-      try {
-        await page.getByText('Book', { exact: false }).first().click({ timeout: 5000 });
-        await page.waitForTimeout(7000);
+    // د شنه Book بټن کلیک
+    try {
+      // تر ټولو دقیق selector
+      const bookBtn = await page.$('a.bg-green-400:has-text("Book")');
+      
+      if (bookBtn) {
+        console.log('شنه Book بټن وموندل شو');
+        await bookBtn.click();
+        await page.waitForTimeout(8000);
         finalUrl = page.url();
         clicked = true;
-        console.log('د getByText له لارې کلیک شو');
+      } else {
+        // بدیل لاره
+        const bookBtn2 = await page.$('a:has-text("Book")');
+        if (bookBtn2) {
+          console.log('Book بټن وموندل شو (دویمه لاره)');
+          await bookBtn2.click();
+          await page.waitForTimeout(8000);
+          finalUrl = page.url();
+          clicked = true;
+        }
+      }
+    } catch (e) {
+      console.log('کلیک کې خطا:', e.message);
+    }
+
+    // که لا هم نه وي کلیک شوی، د JavaScript له لارې هڅه
+    if (!clicked) {
+      try {
+        await page.evaluate(() => {
+          if (typeof gotoExamDetail === 'function') {
+            gotoExamDetail();
+          }
+        });
+        await page.waitForTimeout(8000);
+        finalUrl = page.url();
+        clicked = true;
+        console.log('د JavaScript له لارې کلیک شو');
       } catch (e) {}
     }
 
     // پایله
-    let message = '';
+    let message;
     if (clicked) {
       message = '✅ Book بټن کلیک شو!\n\nوروستی لینک:\n' + finalUrl;
     } else {
-      message = 'ℹ️ Book بټن ونه موندل شو\n\nاوسنی لینک:\n' + finalUrl + '\n\nموندل شوي متنونه:\n' + foundButtons.slice(0, 15).join('\n');
+      message = 'ℹ️ Book بټن ونه موندل شو\n\nاوسنی لینک:\n' + finalUrl;
     }
 
     await sendText(message);
@@ -112,4 +108,4 @@ function sendText(text) {
   } finally {
     await browser.close();
   }
-})();
+})(); 
