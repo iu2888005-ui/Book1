@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 # ================== خپل معلومات دلته ولیکئ ==================
 BOT_TOKEN = "8711596639:AAG-DlcuHqsfkCTTzzNumBqjtTBPWMEbQ1Y"
 CHAT_ID = "8295417969"
-EXAM_PAGE_URL = "https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm?examId=5E5DCF8E82DAFFD7DCDD02C32A9D0B0E7AD48D7BBF91AFE10AFC0EF8D092C9FCD8C9BBC5D9147D47D4E8FD830ED64E80EFF38F9757D104C8F12CD21398D2CEED"
+EXAM_PAGE_URL = "https://www.goethe.de/ins/in/en/spr/prf/gzsd1.cfm"
 EXAM_CITY = "Kolkata"  # یوازې د دې ښار د کتار Book بټن کلیک کیږي
 
 # د فورمې معلومات: کیلي = د ساحې نوم (label) په سایټ کې، قیمت = ستاسو معلومات
