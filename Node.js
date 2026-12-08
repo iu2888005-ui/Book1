@@ -38,75 +38,66 @@ function sendText(text) {
   try {
     console.log('پاڼه خلاصوم...');
     await page.goto(TARGET_URL, {
-      waitUntil: 'domcontentloaded',
+      waitUntil: 'networkidle',
       timeout: 60000
     });
 
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(6000);
 
     let clicked = false;
     let finalUrl = page.url();
+    let foundButtons = [];
 
-    // هڅه ۱: text=Book
-    try {
-      const btn1 = await page.$('text=Book');
-      if (btn1) {
-        console.log('Book بټن وموندل شو (۱)');
-        await btn1.click();
-        await page.waitForTimeout(6000);
+    // ټول ممکنه بټنونه راټول کړه
+    const allElements = await page.locator('button, a, input[type="submit"], input[type="button"], .btn, [role="button"]').all();
+
+    console.log('ټول عناصر: ' + allElements.length);
+
+    for (let i = 0; i < allElements.length; i++) {
+      try {
+        const el = allElements[i];
+        const text = (await el.innerText().catch(() => '')) || '';
+        const value = (await el.getAttribute('value').catch(() => '')) || '';
+        const fullText = (text + ' ' + value).toLowerCase().trim();
+
+        if (fullText) {
+          foundButtons.push(fullText);
+        }
+
+        if (fullText.includes('book') || fullText.includes('register') || fullText.includes('buchen') || fullText.includes('anmelden')) {
+          console.log('مناسب بټن وموندل شو: ' + fullText);
+          
+          await el.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(1000);
+          await el.click({ timeout: 5000 });
+          
+          await page.waitForTimeout(7000);
+          finalUrl = page.url();
+          clicked = true;
+          break;
+        }
+      } catch (e) {
+        // ادامه ورکړه
+      }
+    }
+
+    // که ونه موندل شو نو د متن له مخې هڅه وکړه
+    if (!clicked) {
+      try {
+        await page.getByText('Book', { exact: false }).first().click({ timeout: 5000 });
+        await page.waitForTimeout(7000);
         finalUrl = page.url();
         clicked = true;
-      }
-    } catch (e) {}
-
-    // هڅه ۲: text=Register
-    if (!clicked) {
-      try {
-        const btn2 = await page.$('text=Register');
-        if (btn2) {
-          console.log('Register بټن وموندل شو');
-          await btn2.click();
-          await page.waitForTimeout(6000);
-          finalUrl = page.url();
-          clicked = true;
-        }
-      } catch (e) {}
-    }
-
-    // هڅه ۳: button چې Book لري
-    if (!clicked) {
-      try {
-        const btn3 = await page.$('button:has-text("Book")');
-        if (btn3) {
-          console.log('Book بټن وموندل شو (۳)');
-          await btn3.click();
-          await page.waitForTimeout(6000);
-          finalUrl = page.url();
-          clicked = true;
-        }
-      } catch (e) {}
-    }
-
-    // هڅه ۴: a ټاګ
-    if (!clicked) {
-      try {
-        const btn4 = await page.$('a:has-text("Book")');
-        if (btn4) {
-          console.log('Book لینک وموندل شو');
-          await btn4.click();
-          await page.waitForTimeout(6000);
-          finalUrl = page.url();
-          clicked = true;
-        }
+        console.log('د getByText له لارې کلیک شو');
       } catch (e) {}
     }
 
     // پایله
-    let message;
+    let message = '';
     if (clicked) {
       message = '✅ Book بټن کلیک شو!\n\nوروستی لینک:\n' + finalUrl;
     } else {
-      message = 'ℹ️ Book بټن ونه موندل شو\n\nاوسنی لینک:\n' + finalUrl;
+      message = 'ℹ️ Book بټن ونه موندل شو\n\nاوسنی لینک:\n' + finalUrl + '\n\nموندل شوي متنونه:\n' + foundButtons.slice(0, 15).join('\n');
     }
 
     await sendText(message);
