@@ -5,7 +5,7 @@ const fs = require('fs');
 const FormData = require('form-data');
 
 // ===== Telegram Settings =====
-const TELEGRAM_BOT_TOKEN = '8711596639:AAEaP81jlm-ZUWgfU38bSof5vmw6D0WgZlc ';
+const TELEGRAM_BOT_TOKEN = '8711596639:AAEaP81jlm-ZUWgfU38bSof5vmw6D0WgZlc';
 const TELEGRAM_CHAT_ID = '8295417969';
 
 // ===== Goethe Website =====
